@@ -1,0 +1,147 @@
+// Shared settings and page layout for the editor and the paper preview.
+import { styles, wrapText } from './handwriting.js'
+import { defaultPageSize } from './pageSizes.js'
+
+export const STORAGE_KEY = 'easywrite-studio-v1'
+
+export const inks = {
+  blue: { name: 'Blue ink', color: '#263f79' },
+  black: { name: 'Black ink', color: '#30323a' },
+  violet: { name: 'Violet ink', color: '#55417e' },
+}
+
+// Positions are measured in the same units as the SVG paper.
+export const defaultPosition = {
+  left: 77,
+  top: 152,
+  lineSpacing: 31,
+  fontSize: 28.6,
+}
+
+// Thickness is a percentage of each handwriting style's original stroke.
+export const defaultInkThickness = 100
+
+// Pan is measured as a percentage of the available space outside the sheet.
+export const defaultPaperCrop = {
+  mode: 'fit',
+  zoom: 1,
+  horizontal: 0,
+  vertical: 0,
+}
+
+export const exampleDraft = {
+  title: 'The Water Cycle',
+  pages: [{
+    id: 'example',
+    body: 'The water cycle is the continuous movement of water on, above, and below the surface of the Earth. It is powered by energy from the sun and the force of gravity.\n\nThe main stages of the water cycle are evaporation, condensation, and precipitation. Water evaporates from oceans and rivers, rises into the atmosphere, and cools to form clouds.\n\nWhen the clouds become heavy, water falls back to Earth as rain or snow.',
+  }],
+  style: 'natural',
+  paper: 'ruled',
+  ink: 'blue',
+  inkThickness: defaultInkThickness,
+  position: { ...defaultPosition },
+  customPaper: null,
+  paperCrop: { ...defaultPaperCrop },
+}
+
+export function createPage() {
+  return {
+    id: `page-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    body: '',
+  }
+}
+
+// Older drafts stored all text in a single "body" field. Keep that text
+// when loading an existing draft into the new page-based editor.
+export function loadDraft() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
+    if (!saved || typeof saved.title !== 'string') return exampleDraft
+
+    const pages = Array.isArray(saved.pages)
+      ? saved.pages.filter(page => typeof page.id === 'string' && typeof page.body === 'string')
+      : typeof saved.body === 'string'
+        ? [{ id: 'migrated', body: saved.body }]
+        : []
+
+    const customPaper = saved.customPaper?.dataUrl?.startsWith('data:image/')
+      ? saved.customPaper
+      : null
+    const paper = saved.paper === 'custom' && customPaper
+      ? 'custom'
+      : saved.paper === 'plain' ? 'plain' : 'ruled'
+
+    return {
+      title: saved.title,
+      pages: pages.length ? pages : [createPage()],
+      style: styles.some(style => style.id === saved.style) ? saved.style : 'natural',
+      paper,
+      ink: Object.hasOwn(inks, saved.ink) ? saved.ink : 'blue',
+      inkThickness: Number.isFinite(saved.inkThickness)
+        ? Math.min(130, Math.max(70, saved.inkThickness))
+        : defaultInkThickness,
+      position: { ...defaultPosition, ...saved.position },
+      customPaper,
+      // Older drafts used cover scaling implicitly. Start them in Fit unless
+      // the user explicitly chose Crop in the new editor.
+      paperCrop: saved.paperCrop?.mode === 'crop'
+        ? {
+          mode: 'crop',
+          zoom: Math.min(8, Math.max(1, Number(saved.paperCrop.zoom) || 1)),
+          horizontal: Math.min(100, Math.max(-100, Number(saved.paperCrop.horizontal) || 0)),
+          vertical: Math.min(100, Math.max(-100, Number(saved.paperCrop.vertical) || 0)),
+        }
+        : { ...defaultPaperCrop },
+    }
+  } catch {
+    return exampleDraft
+  }
+}
+
+export function getTitleLayout(title, style, maxWidth = 530) {
+  // An empty title has no heading or reserved heading lines.
+  if (!title.trim()) return { lines: [], scale: 2.05 }
+
+  let scale = 2.05
+  let lines = wrapText(title.trim(), style, scale, maxWidth)
+
+  // Shrink long titles to keep the heading within two lines.
+  while (lines.length > 2 && scale > 0.7) {
+    scale -= 0.05
+    lines = wrapText(title.trim(), style, scale, maxWidth)
+  }
+
+  return { lines: lines.slice(0, 2), scale }
+}
+
+// Each editable page can overflow onto extra paper sheets. Overflow never
+// changes the text or moves it into another editable page.
+export function buildSheets(pages, title, style, position, pageSize = defaultPageSize) {
+  const titleLayout = getTitleLayout(title, style, pageSize.width - position.left - 38)
+  // Without a heading, reclaim one line of the built-in heading space.
+  const firstBaseline = titleLayout.lines.length
+    ? position.top + (titleLayout.lines.length - 1) * position.lineSpacing
+    : position.top - position.lineSpacing
+  const textScale = position.fontSize / 20
+  const textWidth = pageSize.width - position.left - 38
+  const lastBaseline = pageSize.height - 60
+  const capacity = Math.max(1, Math.floor((lastBaseline - firstBaseline) / position.lineSpacing) + 1)
+  const sheets = []
+
+  for (const page of pages) {
+    const lines = wrapText(page.body, style, textScale, textWidth)
+
+    for (let start = 0, continuation = 0; start < lines.length; start += capacity, continuation++) {
+      sheets.push({
+        pageId: page.id,
+        continuation,
+        lines: lines.slice(start, start + capacity),
+        firstBaseline,
+        textScale,
+        titleLayout,
+      })
+    }
+  }
+
+  return sheets
+}
