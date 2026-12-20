@@ -8,7 +8,6 @@ const positionFields = [
   { key: 'left', label: 'Horizontal position', min: 25, max: 220, step: 1 },
   { key: 'top', label: 'Vertical position', min: 100, max: 350, step: 1 },
   { key: 'lineSpacing', label: 'Line spacing', min: 20, max: 55, step: 1 },
-  { key: 'fontSize', label: 'Font size', min: 18, max: 38, step: 0.1 },
 ]
 
 export default function PaperSettings({ draft, onChange, pageSize }) {
@@ -117,7 +116,9 @@ export default function PaperSettings({ draft, onChange, pageSize }) {
                 </label>
               ))}
             </div>
-            <button className="text-button" onClick={() => onChange({ position: { ...defaultPosition } })}>
+            <button className="text-button" onClick={() => onChange({
+              position: { ...defaultPosition, fontSize: draft.position.fontSize },
+            })}>
               Reset positioning
             </button>
           </fieldset>

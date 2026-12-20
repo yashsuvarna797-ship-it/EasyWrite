@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Header from './components/Header'
 import SheetEditor from './components/SheetEditor'
 import SheetPreview from './components/SheetPreview'
+import AppearancePanel from './components/AppearancePanel'
+import WorkspaceTabs, { WorkspacePane } from './components/WorkspaceTabs'
 import { styles } from './handwriting'
 import { buildSheets, createPage, exampleDraft, loadDraft, STORAGE_KEY } from './studio'
 import { getImageDimensions } from './paperUpload'
@@ -14,6 +16,7 @@ export default function App() {
   const [continuation, setContinuation] = useState(0)
   const [saveStatus, setSaveStatus] = useState('Local draft')
   const [guideOpen, setGuideOpen] = useState(false)
+  const [activePanel, setActivePanel] = useState('content')
   const sheetRef = useRef(null)
   const guideRef = useRef(null)
 
@@ -86,11 +89,12 @@ export default function App() {
     setDraft(previous => ({ ...previous, pages: [...previous.pages, createPage()] }))
     setPageIndex(draft.pages.length)
     setContinuation(0)
+    setActivePanel('content')
   }
 
   function deletePage() {
     if (draft.pages.length === 1) return
-    if (!window.confirm(`Delete page ${pageIndex + 1} and its content?`)) return
+    if (!window.confirm(`Delete editable page ${pageIndex + 1} and all of its continuation sheets?`)) return
 
     setDraft(previous => ({
       ...previous,
@@ -110,30 +114,37 @@ export default function App() {
     <>
       <Header onOpenGuide={() => setGuideOpen(true)} />
       <main className="workspace">
-        <section className="intro">
+        <div className="intro">
           <h1>Assignment studio</h1>
-          <p>Turn your text into handwritten-style assignment sheets.</p>
-        </section>
+          <p>Write, style, and preview your assignment.</p>
+        </div>
+        <WorkspaceTabs active={activePanel} onChange={setActivePanel} />
         <div className="studio-grid">
-          <SheetEditor
-            draft={draft}
-            pageIndex={pageIndex}
-            onChange={updateDraft}
-            pageActions={{ onChange: selectPage, onAdd: addPage, onDelete: deletePage }}
-            onReset={resetExample}
-            saveStatus={saveStatus}
-            pageSize={defaultPageSize}
-          />
-          <SheetPreview
-            draft={draft}
-            sheet={sheet}
-            style={style}
-            index={sheetIndex}
-            count={sheets.length}
-            onChange={selectSheet}
-            sheetRef={sheetRef}
-            pageSize={defaultPageSize}
-          />
+          <WorkspacePane name="content" active={activePanel === 'content'}>
+            <SheetEditor
+              draft={draft}
+              pageIndex={pageIndex}
+              onChange={updateDraft}
+              onReset={resetExample}
+              saveStatus={saveStatus}
+            />
+          </WorkspacePane>
+          <WorkspacePane name="appearance" active={activePanel === 'appearance'}>
+            <AppearancePanel draft={draft} onChange={updateDraft} pageSize={defaultPageSize} />
+          </WorkspacePane>
+          <WorkspacePane name="preview" active={activePanel === 'preview'}>
+            <SheetPreview
+              draft={draft}
+              sheet={sheet}
+              style={style}
+              index={sheetIndex}
+              count={sheets.length}
+              onChange={selectSheet}
+              sheetRef={sheetRef}
+              pageSize={defaultPageSize}
+              pageActions={{ onAdd: addPage, onDelete: deletePage, canDelete: draft.pages.length > 1 }}
+            />
+          </WorkspacePane>
         </div>
       </main>
       <dialog

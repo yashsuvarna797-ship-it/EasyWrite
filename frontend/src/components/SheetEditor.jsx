@@ -1,94 +1,40 @@
-import { Check, FileText, RotateCcw } from 'lucide-react'
-import { styles } from '../handwriting'
-import { inks } from '../studio'
-import StrokeText from './StrokeText'
-import PageControls from './PageControls'
-import PaperSettings from './PaperSettings'
+import { useRef } from 'react'
+import { FileText, RotateCcw } from 'lucide-react'
 
-function HandwritingSettings({ draft, onChange }) {
-  return (
-    <fieldset className="field">
-      <legend>Handwriting style</legend>
-      <div className="style-options">
-        {styles.map(style => (
-          <button
-            key={style.id}
-            className={`style-option ${draft.style === style.id ? 'selected' : ''}`}
-            aria-pressed={draft.style === style.id}
-            onClick={() => onChange({ style: style.id })}
-          >
-            <span className="style-check">{draft.style === style.id && <Check size={12} strokeWidth={3} />}</span>
-            <svg viewBox="0 0 132 35" aria-hidden="true">
-              <StrokeText text="Hello" style={style} x={4} y={1} scale={1.65} color="currentColor" />
-            </svg>
-            <span>{style.name}</span>
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
-
-function InkSettings({ ink, onChange }) {
-  return (
-    <fieldset className="field">
-      <legend>Ink color</legend>
-      <div className="ink-options">
-        {Object.entries(inks).map(([key, option]) => (
-          <button
-            key={key}
-            className={`ink-swatch ${ink === key ? 'active' : ''}`}
-            style={{ '--ink': option.color }}
-            aria-label={option.name}
-            title={option.name}
-            aria-pressed={ink === key}
-            onClick={() => onChange({ ink: key })}
-          >
-            {ink === key && <Check size={14} />}
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
-
-function InkThickness({ thickness, onChange }) {
-  return (
-    <fieldset className="field">
-      <legend>Ink Thickness</legend>
-      <label className="thickness-control">
-        <span>Thin</span>
-        <input
-          type="range"
-          min="70"
-          max="130"
-          step="5"
-          value={thickness}
-          aria-label="Ink Thickness"
-          aria-valuetext={`${thickness}%`}
-          onChange={event => onChange({ inkThickness: Number(event.target.value) })}
-        />
-        <span>Thick</span>
-        <output>{thickness}%</output>
-      </label>
-      <button className="text-button" onClick={() => onChange({ inkThickness: 100 })}>
-        Reset thickness
-      </button>
-    </fieldset>
-  )
-}
-
-export default function SheetEditor({ draft, pageIndex, onChange, pageActions, onReset, saveStatus, pageSize }) {
+export default function SheetEditor({ draft, pageIndex, onChange, onReset, saveStatus }) {
+  const textAreaRef = useRef(null)
   const page = draft.pages[pageIndex]
   const wordCount = page.body.trim() ? page.body.trim().split(/\s+/).length : 0
 
+  function updateContent(body) {
+    onChange({
+      pages: draft.pages.map(item => item.id === page.id ? { ...item, body } : item),
+    })
+  }
+
+  function insertBreak(text) {
+    const editor = textAreaRef.current
+    if (!editor) return
+
+    // Insert at the current selection so the editing controls work anywhere
+    // in the text, including when a passage is selected.
+    const start = editor.selectionStart
+    const end = editor.selectionEnd
+    updateContent(page.body.slice(0, start) + text + page.body.slice(end))
+    requestAnimationFrame(() => {
+      editor.focus({ preventScroll: true })
+      editor.setSelectionRange(start + text.length, start + text.length)
+    })
+  }
+
   return (
-    <section className="panel editor-panel" aria-labelledby="editor-heading">
+    <section className="panel content-panel" aria-labelledby="content-heading">
       <div className="panel-heading">
-        <div className="heading-icon"><FileText size={21} /></div>
-        <div><h2 id="editor-heading">Sheet editor</h2><p>Write and customize your sheet</p></div>
+        <div className="heading-icon"><FileText size={19} /></div>
+        <div><h2 id="content-heading">Content</h2><p>Editing page {pageIndex + 1} of {draft.pages.length}</p></div>
       </div>
-      <div className="editor-content">
+
+      <div className="panel-scroll content-fields" tabIndex={0} role="region" aria-label="Content editor fields">
         <div className="field">
           <label htmlFor="title">Assignment title (optional)</label>
           <input
@@ -100,28 +46,27 @@ export default function SheetEditor({ draft, pageIndex, onChange, pageActions, o
           />
         </div>
 
-        <PageControls current={pageIndex} count={draft.pages.length} {...pageActions} />
-        <div className="field">
+        <div className="field content-field">
           <label htmlFor="body">Page content</label>
+          <div className="text-tools" aria-label="Text editing controls">
+            <button onClick={() => insertBreak('\n')}>Line break</button>
+            <button onClick={() => insertBreak('\n\n')}>Paragraph</button>
+          </div>
           <textarea
+            ref={textAreaRef}
             id="body"
             value={page.body}
             placeholder="Type or paste your text here…"
-            onChange={event => onChange({
-              pages: draft.pages.map(item => item.id === page.id ? { ...item, body: event.target.value } : item),
-            })}
+            onChange={event => updateContent(event.target.value)}
           />
-          <div className="field-meta"><span>Long text continues onto another sheet</span><span>{wordCount} words</span></div>
-        </div>
-
-        <HandwritingSettings draft={draft} onChange={onChange} />
-        <InkThickness thickness={draft.inkThickness} onChange={onChange} />
-        <div className="customization">
-          <PaperSettings draft={draft} onChange={onChange} pageSize={pageSize} />
-          <InkSettings ink={draft.ink} onChange={onChange} />
+          <div className="field-meta">
+            <span>Long text continues onto another sheet</span>
+            <span>{wordCount} words</span>
+          </div>
         </div>
       </div>
-      <div className="editor-footer">
+
+      <div className="panel-footer">
         <span className="save-status" role="status">{saveStatus}</span>
         <button className="reset-button" onClick={onReset}><RotateCcw size={15} /> Reset example</button>
       </div>

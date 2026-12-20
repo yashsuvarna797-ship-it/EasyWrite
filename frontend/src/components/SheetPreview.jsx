@@ -1,22 +1,31 @@
-import { useState } from 'react'
-import { ChevronLeft, ChevronRight, Download, Layers3 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Download, Layers3 } from 'lucide-react'
 import { downloadPaper } from '../exportPaper'
 import { inks } from '../studio'
 import PaperSheet from './PaperSheet'
+import PageControls from './PageControls'
 
-export default function SheetPreview({ draft, sheet, style, index, count, onChange, sheetRef, pageSize }) {
-  const [downloadStatus, setDownloadStatus] = useState('')
+export default function SheetPreview({
+  draft, sheet, style, index, count, onChange, sheetRef, pageSize, pageActions,
+}) {
+  const [downloadStatus, setDownloadStatus] = useState(null)
   const [downloading, setDownloading] = useState(false)
+  const previewScrollRef = useRef(null)
+
+  useEffect(() => {
+    // A newly selected sheet should start at the top of the preview.
+    if (previewScrollRef.current) previewScrollRef.current.scrollTop = 0
+  }, [index])
 
   async function handleDownload() {
     if (!sheetRef.current) return
     setDownloading(true)
-    setDownloadStatus('')
+    setDownloadStatus(null)
     try {
       await downloadPaper(sheetRef.current, draft.title, index + 1, pageSize)
-      setDownloadStatus('PNG downloaded.')
+      setDownloadStatus({ index, message: 'PNG downloaded.' })
     } catch {
-      setDownloadStatus('Could not download the PNG. Please try again.')
+      setDownloadStatus({ index, message: 'Could not download the PNG. Please try again.' })
     } finally {
       setDownloading(false)
     }
@@ -25,41 +34,40 @@ export default function SheetPreview({ draft, sheet, style, index, count, onChan
   return (
     <section className="panel preview-panel" aria-labelledby="preview-heading">
       <div className="panel-heading">
-        <div className="heading-icon"><Layers3 size={21} /></div>
+        <div className="heading-icon"><Layers3 size={19} /></div>
         <div>
-          <h2 id="preview-heading">Sheet preview</h2>
+          <h2 id="preview-heading">Live preview</h2>
           <p>{pageSize.name} portrait · {pageSize.widthMm} × {pageSize.heightMm} mm</p>
         </div>
       </div>
-      <div className="preview-stage">
-        <div className="paper-stack">
-          <PaperSheet
-            sheetRef={sheetRef}
-            draft={draft}
-            sheet={sheet}
-            style={style}
-            ink={inks[draft.ink].color}
-            sheetNumber={index + 1}
-            sheetCount={count}
-            pageSize={pageSize}
-          />
+
+      <div className="preview-controls">
+        <PageControls current={index} count={count} onChange={onChange} {...pageActions} />
+      </div>
+
+      <div ref={previewScrollRef} className="panel-scroll preview-scroll" tabIndex={0} role="region" aria-label="Assignment page preview">
+        <div className="preview-stage">
+          <div className="paper-stack">
+            <PaperSheet
+              sheetRef={sheetRef}
+              draft={draft}
+              sheet={sheet}
+              style={style}
+              ink={inks[draft.ink].color}
+              sheetNumber={index + 1}
+              sheetCount={count}
+              pageSize={pageSize}
+            />
+          </div>
         </div>
       </div>
-      <div className="preview-footer">
-        <div className="page-navigation">
-          <button className="small-button" aria-label="Previous sheet" disabled={index === 0} onClick={() => onChange(index - 1)}>
-            <ChevronLeft size={17} />
-          </button>
-          <span>Sheet {index + 1} of {count}</span>
-          <button className="small-button" aria-label="Next sheet" disabled={index === count - 1} onClick={() => onChange(index + 1)}>
-            <ChevronRight size={17} />
-          </button>
-        </div>
+
+      <div className="panel-footer preview-footer">
+        <span className="export-status" role="status">{downloadStatus?.index === index ? downloadStatus.message : ''}</span>
         <button className="download-button" disabled={downloading} onClick={handleDownload}>
           <Download size={17} /> {downloading ? 'Preparing…' : 'Download PNG'}
         </button>
       </div>
-      {downloadStatus && <p className="export-status" role="status">{downloadStatus}</p>}
     </section>
   )
 }
