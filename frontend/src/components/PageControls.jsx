@@ -23,7 +23,9 @@ export default function PageControls({ current, count, onChange, onAdd, onDelete
         </button>
       </div>
       <div className="page-actions">
-        <button className="secondary-button" onClick={onAdd}><Plus size={16} /> Add Page</button>
+        <button className="secondary-button" aria-label="Add Page" title="Add Page" onClick={onAdd}>
+          <Plus size={16} /> <span className="add-page-label">Add Page</span>
+        </button>
         <button
           className="small-button"
           aria-label="Delete editable page"

@@ -1,3 +1,5 @@
+import { ChevronDown, ChevronUp, FileText, SlidersHorizontal } from 'lucide-react'
+
 const panels = [
   { id: 'content', label: 'Content' },
   { id: 'appearance', label: 'Appearance' },
@@ -35,6 +37,33 @@ export default function WorkspaceTabs({ active, onChange }) {
           {panel.label}
         </button>
       ))}
+    </div>
+  )
+}
+export function WorkspaceDrawers({ active, onChange }) {
+  const drawers = [
+    { id: 'content', label: 'Content', icon: FileText },
+    { id: 'appearance', label: 'Appearance', icon: SlidersHorizontal },
+  ]
+
+  return (
+    <div className="workspace-drawers" role="group" aria-label="Workspace drawers">
+      {drawers.map(({ id, label, icon: Icon }) => {
+        const isOpen = active === id
+        const Chevron = isOpen ? ChevronDown : ChevronUp
+        return (
+          <button
+            key={id}
+            aria-expanded={isOpen}
+            aria-controls={`pane-${id}`}
+            onClick={() => onChange(isOpen ? 'preview' : id)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            {label}
+            <Chevron size={16} aria-hidden="true" />
+          </button>
+        )
+      })}
     </div>
   )
 }

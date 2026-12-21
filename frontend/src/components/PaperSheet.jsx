@@ -1,6 +1,8 @@
 import { defaultPageSize } from '../pageSizes'
 import StrokeText from './StrokeText'
 import CustomPaperImage from './CustomPaperImage'
+import { getLineX } from '../textPosition'
+import { rotationTransform } from '../pageAlignment'
 
 function BuiltInPaper({ ruled, lineSpacing, top, pageSize }) {
   // The lines are anchored to the first writing baseline.
@@ -45,6 +47,9 @@ export default function PaperSheet({
 }) {
   const { position } = draft
   const { titleLayout, firstBaseline, textScale } = sheet
+  const { geometry, alignment } = sheet
+  const { lineSpacing, titleOffset, right, area } = geometry
+  const footerScale = Math.min(0.9, area.width / 130, area.height / 130)
   const isCustom = draft.paper === 'custom' && draft.customPaper
 
   return (
@@ -64,19 +69,21 @@ export default function PaperSheet({
       ) : (
         <BuiltInPaper
           ruled={draft.paper === 'ruled'}
-          lineSpacing={position.lineSpacing}
+          lineSpacing={lineSpacing}
           top={position.top}
           pageSize={pageSize}
         />
       )}
 
+      {/* Only the ink rotates. This group is also used by the PNG export. */}
+      <g transform={rotationTransform(geometry.rotation)}>
       {titleLayout.lines.map((line, index) => (
         <StrokeText
           key={index}
           text={line}
           style={style}
-          x={position.left}
-          y={firstBaseline - (titleLayout.lines.length - 1) * position.lineSpacing - 97 + index * position.lineSpacing}
+          x={getLineX(line, style, titleLayout.scale, position.left, right, alignment)}
+          y={firstBaseline - (titleLayout.lines.length - 1) * lineSpacing - titleOffset + index * lineSpacing}
           scale={titleLayout.scale}
           color={ink}
           weight={1.55}
@@ -85,7 +92,7 @@ export default function PaperSheet({
       ))}
       {!isCustom && titleLayout.lines.length > 0 && (
         <path
-          d={`M${position.left} ${firstBaseline - 49} q165 -3 312 0`}
+          d={`M${position.left} ${firstBaseline - titleOffset * 49 / 97} q${Math.min(165, (right - position.left) / 2)} -3 ${Math.min(312, right - position.left)} 0`}
           stroke={ink}
           strokeWidth="1.8"
           strokeLinecap="round"
@@ -98,8 +105,8 @@ export default function PaperSheet({
           key={index}
           text={line}
           style={style}
-          x={position.left}
-          y={firstBaseline + index * position.lineSpacing - 16 * textScale}
+          x={getLineX(line, style, textScale, position.left, right, alignment)}
+          y={firstBaseline + index * lineSpacing - 16 * textScale}
           scale={textScale}
           color={ink}
           thickness={draft.inkThickness}
@@ -108,12 +115,13 @@ export default function PaperSheet({
       <StrokeText
         text={`${sheetNumber} / ${sheetCount}`}
         style={style}
-        x={pageSize.width - 90}
-        y={pageSize.height - 38}
-        scale={0.9}
+        x={area.x + area.width - 100 * footerScale}
+        y={area.y + area.height - 42 * footerScale}
+        scale={footerScale}
         color={ink}
         thickness={draft.inkThickness}
       />
+      </g>
     </svg>
   )
 }

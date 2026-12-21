@@ -1,6 +1,8 @@
 // Shared settings and page layout for the editor and the paper preview.
 import { styles, wrapText } from './handwriting.js'
 import { defaultPageSize } from './pageSizes.js'
+import { clampPosition, defaultMargins, getTextGeometry, getWritingArea } from './textPosition.js'
+import { defaultPageAlignment, normalizeAngle } from './pageAlignment.js'
 
 export const STORAGE_KEY = 'easywrite-studio-v1'
 
@@ -40,6 +42,9 @@ export const exampleDraft = {
   ink: 'blue',
   inkThickness: defaultInkThickness,
   position: { ...defaultPosition },
+  margins: { ...defaultMargins },
+  alignment: 'left',
+  pageAlignment: { ...defaultPageAlignment },
   customPaper: null,
   paperCrop: { ...defaultPaperCrop },
 }
@@ -53,9 +58,9 @@ export function createPage() {
 
 // Older drafts stored all text in a single "body" field. Keep that text
 // when loading an existing draft into the new page-based editor.
-export function loadDraft() {
+export function loadDraft(savedDraft) {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
+    const saved = savedDraft ?? JSON.parse(localStorage.getItem(STORAGE_KEY))
     if (!saved || typeof saved.title !== 'string') return exampleDraft
 
     const pages = Array.isArray(saved.pages)
@@ -71,7 +76,7 @@ export function loadDraft() {
       ? 'custom'
       : saved.paper === 'plain' ? 'plain' : 'ruled'
 
-    return {
+    const draft = {
       title: saved.title,
       pages: pages.length ? pages : [createPage()],
       style: styles.some(style => style.id === saved.style) ? saved.style : 'natural',
@@ -81,6 +86,14 @@ export function loadDraft() {
         ? Math.min(130, Math.max(70, saved.inkThickness))
         : defaultInkThickness,
       position: { ...defaultPosition, ...saved.position },
+      margins: Object.fromEntries(Object.entries(defaultMargins).map(([side, fallback]) => [
+        side, Number.isFinite(saved.margins?.[side]) ? Math.max(0, Math.min(120, saved.margins[side])) : fallback,
+      ])),
+      alignment: ['left', 'center', 'right'].includes(saved.alignment) ? saved.alignment : 'left',
+      pageAlignment: {
+        enabled: saved.pageAlignment?.enabled === true,
+        angle: normalizeAngle(Number(saved.pageAlignment?.angle)),
+      },
       customPaper,
       // Older drafts used cover scaling implicitly. Start them in Fit unless
       // the user explicitly chose Crop in the new editor.
@@ -93,21 +106,25 @@ export function loadDraft() {
         }
         : { ...defaultPaperCrop },
     }
+    return {
+      ...draft,
+      position: clampPosition(draft.position, defaultPageSize, getWritingArea(draft), draft.margins, draft.pageAlignment),
+    }
   } catch {
     return exampleDraft
   }
 }
 
-export function getTitleLayout(title, style, maxWidth = 530) {
+export function getTitleLayout(title, style, maxWidth = 530, initialScale = 2.05) {
   // An empty title has no heading or reserved heading lines.
   if (!title.trim()) return { lines: [], scale: 2.05 }
 
-  let scale = 2.05
+  let scale = initialScale
   let lines = wrapText(title.trim(), style, scale, maxWidth)
 
   // Shrink long titles to keep the heading within two lines.
-  while (lines.length > 2 && scale > 0.7) {
-    scale -= 0.05
+  while (lines.length > 2 && scale > initialScale * 0.05) {
+    scale *= 0.97
     lines = wrapText(title.trim(), style, scale, maxWidth)
   }
 
@@ -116,16 +133,17 @@ export function getTitleLayout(title, style, maxWidth = 530) {
 
 // Each editable page can overflow onto extra paper sheets. Overflow never
 // changes the text or moves it into another editable page.
-export function buildSheets(pages, title, style, position, pageSize = defaultPageSize) {
-  const titleLayout = getTitleLayout(title, style, pageSize.width - position.left - 38)
+export function buildSheets(pages, title, style, position, pageSize = defaultPageSize, options = {}) {
+  const area = options.area || { x: 0, y: 0, width: pageSize.width, height: pageSize.height }
+  const geometry = getTextGeometry(position, area, options.margins, options.pageAlignment)
+  const { right, bottom, textScale, lineSpacing, titleScale } = geometry
+  const titleLayout = getTitleLayout(title, style, right - position.left, titleScale)
   // Without a heading, reclaim one line of the built-in heading space.
   const firstBaseline = titleLayout.lines.length
-    ? position.top + (titleLayout.lines.length - 1) * position.lineSpacing
-    : position.top - position.lineSpacing
-  const textScale = position.fontSize / 20
-  const textWidth = pageSize.width - position.left - 38
-  const lastBaseline = pageSize.height - 60
-  const capacity = Math.max(1, Math.floor((lastBaseline - firstBaseline) / position.lineSpacing) + 1)
+    ? position.top + (titleLayout.lines.length - 1) * lineSpacing
+    : position.top - lineSpacing
+  const textWidth = Math.max(1, right - position.left)
+  const capacity = Math.max(1, Math.floor((bottom - firstBaseline) / lineSpacing) + 1)
   const sheets = []
 
   for (const page of pages) {
@@ -139,6 +157,8 @@ export function buildSheets(pages, title, style, position, pageSize = defaultPag
         firstBaseline,
         textScale,
         titleLayout,
+        geometry,
+        alignment: options.alignment || 'left',
       })
     }
   }

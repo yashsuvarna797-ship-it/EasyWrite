@@ -1,18 +1,16 @@
 import { useRef, useState } from 'react'
 import { ImagePlus, Trash2 } from 'lucide-react'
 import { readPaperFile } from '../paperUpload'
-import { defaultPaperCrop, defaultPosition } from '../studio'
+import { defaultPaperCrop } from '../studio'
 import PaperCropEditor from './PaperCropEditor'
+import PageAlignmentSettings from './PageAlignmentSettings'
 
-const positionFields = [
-  { key: 'left', label: 'Horizontal position', min: 25, max: 220, step: 1 },
-  { key: 'top', label: 'Vertical position', min: 100, max: 350, step: 1 },
-  { key: 'lineSpacing', label: 'Line spacing', min: 20, max: 55, step: 1 },
-]
-
-export default function PaperSettings({ draft, onChange, pageSize }) {
+export default function PaperSettings({
+  draft, onChange, pageSize, adjustingPaper, onAdjustingPaper, adjustingAlignment, onAdjustingAlignment,
+}) {
   const fileInput = useRef(null)
   const [uploadMessage, setUploadMessage] = useState('')
+  const [uploadError, setUploadError] = useState('')
   const [uploading, setUploading] = useState(false)
 
   async function handleUpload(event) {
@@ -23,12 +21,13 @@ export default function PaperSettings({ draft, onChange, pageSize }) {
 
     setUploading(true)
     setUploadMessage('')
+    setUploadError('')
     try {
       const customPaper = await readPaperFile(file)
       onChange({ customPaper, paper: 'custom', paperCrop: { ...defaultPaperCrop } })
       setUploadMessage('Custom paper is ready.')
     } catch (error) {
-      setUploadMessage(error.message)
+      setUploadError(error.message || 'The image could not be read.')
     } finally {
       setUploading(false)
     }
@@ -40,6 +39,7 @@ export default function PaperSettings({ draft, onChange, pageSize }) {
     } else {
       onChange({ paper })
       setUploadMessage('')
+      setUploadError('')
     }
   }
 
@@ -49,6 +49,7 @@ export default function PaperSettings({ draft, onChange, pageSize }) {
       paper: draft.paper === 'custom' ? 'ruled' : draft.paper,
     })
     setUploadMessage('Custom paper removed.')
+    setUploadError('')
   }
 
   return (
@@ -78,6 +79,9 @@ export default function PaperSettings({ draft, onChange, pageSize }) {
         aria-label="Upload custom paper"
         onChange={handleUpload}
       />
+      {uploading && <p className="setting-hint" role="status">Loading paper image…</p>}
+      {uploadError && <p className="setting-hint upload-error" role="alert">{uploadError}</p>}
+      {uploadMessage && <p className="setting-hint" role="status">{uploadMessage}</p>}
       {draft.paper === 'custom' && (
         <div className="custom-settings">
           <div className="upload-row">
@@ -89,42 +93,24 @@ export default function PaperSettings({ draft, onChange, pageSize }) {
               <Trash2 size={16} />
             </button>
           </div>
-          <p className="setting-hint">Images start in Fit mode. Maximum 3 MB.</p>
+          <p className="setting-hint">Images start in Fit mode. Maximum 20 MB.</p>
           <PaperCropEditor
             image={draft.customPaper}
             crop={draft.paperCrop}
             pageSize={pageSize}
+            adjusting={adjustingPaper}
+            onAdjustingPaper={onAdjustingPaper}
             onChange={paperCrop => onChange({ paperCrop })}
           />
-          <fieldset className="field">
-            <legend>Text positioning</legend>
-            <div className="position-grid">
-              {positionFields.map(field => (
-                <label className="position-field" key={field.key}>
-                  <span>{field.label}</span>
-                  <input
-                    type="range"
-                    min={field.min}
-                    max={field.max}
-                    step={field.step}
-                    value={draft.position[field.key]}
-                    onChange={event => onChange({
-                      position: { ...draft.position, [field.key]: Number(event.target.value) },
-                    })}
-                  />
-                  <output>{draft.position[field.key]}</output>
-                </label>
-              ))}
-            </div>
-            <button className="text-button" onClick={() => onChange({
-              position: { ...defaultPosition, fontSize: draft.position.fontSize },
-            })}>
-              Reset positioning
-            </button>
-          </fieldset>
         </div>
       )}
-      {uploadMessage && <p className="setting-hint" role="status">{uploadMessage}</p>}
+      <PageAlignmentSettings
+        alignment={draft.pageAlignment}
+        image={draft.paper === 'custom' ? draft.customPaper : null}
+        adjusting={adjustingAlignment}
+        onAdjusting={onAdjustingAlignment}
+        onChange={pageAlignment => onChange({ pageAlignment })}
+      />
     </div>
   )
 }

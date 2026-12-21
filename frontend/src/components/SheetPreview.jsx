@@ -4,9 +4,14 @@ import { downloadPaper } from '../exportPaper'
 import { inks } from '../studio'
 import PaperSheet from './PaperSheet'
 import PageControls from './PageControls'
+import TextPositionOverlay from './TextPositionOverlay'
+import PaperAdjustmentOverlay from './PaperAdjustmentOverlay'
+import PageRotationOverlay from './PageRotationOverlay'
 
 export default function SheetPreview({
-  draft, sheet, style, index, count, onChange, sheetRef, pageSize, pageActions,
+  draft, sheet, style, index, count, onChange, onPositionChange, sheetRef, pageSize, pageActions,
+  adjustingPaper, onAdjustingPaper, onPaperCropChange,
+  adjustingAlignment, onAdjustingAlignment, onAlignmentChange,
 }) {
   const [downloadStatus, setDownloadStatus] = useState(null)
   const [downloading, setDownloading] = useState(false)
@@ -43,9 +48,27 @@ export default function SheetPreview({
 
       <div className="preview-controls">
         <PageControls current={index} count={count} onChange={onChange} {...pageActions} />
+        {adjustingAlignment ? (
+          <div className="paper-adjust-hint">
+            <span>Drag the rotation handle to tilt the handwriting.</span>
+            <button className="text-button" onClick={() => onAdjustingAlignment(false)}>Done</button>
+          </div>
+        ) : adjustingPaper ? (
+          <div className="paper-adjust-hint">
+            <span>Drag the paper to reposition it.</span>
+            <button className="text-button" onClick={() => onAdjustingPaper(false)}>Done</button>
+          </div>
+        ) : <p className="position-hint">Drag the handwriting to reposition it.</p>}
       </div>
 
-      <div ref={previewScrollRef} className="panel-scroll preview-scroll" tabIndex={0} role="region" aria-label="Assignment page preview">
+      <div
+        ref={previewScrollRef}
+        className="panel-scroll preview-scroll"
+        style={{ '--mobile-page-ratio': pageSize.width / pageSize.height }}
+        tabIndex={0}
+        role="region"
+        aria-label="Assignment page preview"
+      >
         <div className="preview-stage">
           <div className="paper-stack">
             <PaperSheet
@@ -58,6 +81,24 @@ export default function SheetPreview({
               sheetCount={count}
               pageSize={pageSize}
             />
+            {adjustingAlignment ? (
+              <PageRotationOverlay frame={sheet.geometry.rotation} pageSize={pageSize}
+                onChange={angle => onAlignmentChange({ enabled: true, angle })} />
+            ) : adjustingPaper && draft.paper === 'custom' && draft.paperCrop.mode === 'crop' ? (
+              <PaperAdjustmentOverlay
+                image={draft.customPaper}
+                crop={draft.paperCrop}
+                pageSize={pageSize}
+                onChange={onPaperCropChange}
+              />
+            ) : <TextPositionOverlay
+              sheet={sheet}
+              position={draft.position}
+              style={style}
+              pageSize={pageSize}
+              margins={draft.margins}
+              onChange={onPositionChange}
+            />}
           </div>
         </div>
       </div>

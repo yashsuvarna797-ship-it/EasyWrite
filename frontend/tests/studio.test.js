@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { styles, measure, wrapText } from '../src/handwriting.js'
 import { buildSheets, defaultPosition, getTitleLayout } from '../src/studio.js'
-import { readPaperFile } from '../src/paperUpload.js'
+import { maxPaperFileSize, readPaperFile } from '../src/paperUpload.js'
 
 const style = styles[0]
 
@@ -47,7 +47,7 @@ test('long titles fit within two lines', () => {
 
 test('invalid and oversized paper files are rejected before reading', async () => {
   await assert.rejects(readPaperFile({ type: 'text/plain', size: 20 }), /JPG, PNG, or WebP/)
-  await assert.rejects(readPaperFile({ type: 'image/png', size: 4 * 1024 * 1024 }), /3 MB/)
+  await assert.rejects(readPaperFile({ type: 'image/png', size: maxPaperFileSize + 1 }), /20 MB/)
 })
 
 test('empty and whitespace titles do not produce a heading', () => {

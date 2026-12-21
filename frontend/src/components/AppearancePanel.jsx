@@ -1,8 +1,11 @@
+import { useRef, useState } from 'react'
 import { Check, SlidersHorizontal } from 'lucide-react'
 import { styles } from '../handwriting'
 import { defaultInkThickness, inks } from '../studio'
 import StrokeText from './StrokeText'
 import PaperSettings from './PaperSettings'
+import TextPositionSettings from './TextPositionSettings'
+import LayoutSettings from './LayoutSettings'
 
 function HandwritingSettings({ draft, onChange }) {
   return (
@@ -88,29 +91,75 @@ function WritingSizeSettings({ draft, onChange }) {
   )
 }
 
-export default function AppearancePanel({ draft, onChange, pageSize }) {
+const sections = [
+  { id: 'handwriting', label: 'Handwriting' },
+  { id: 'paper', label: 'Paper' },
+  { id: 'position', label: 'Text Position' },
+  { id: 'layout', label: 'Layout' },
+]
+
+export default function AppearancePanel({
+  draft, onChange, pageSize, writingArea, adjustingPaper, onAdjustingPaper,
+  adjustingAlignment, onAdjustingAlignment,
+}) {
+  const [section, setSection] = useState('handwriting')
+  const settingsScroll = useRef(null)
+
+  function selectSection(id) {
+    setSection(id)
+    if (settingsScroll.current) settingsScroll.current.scrollTop = 0
+    if (id !== 'paper') { onAdjustingPaper(false); onAdjustingAlignment(false) }
+  }
+
+  function handleTabKeys(event, index) {
+    let next
+    if (event.key === 'ArrowRight') next = (index + 1) % sections.length
+    else if (event.key === 'ArrowLeft') next = (index + sections.length - 1) % sections.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = sections.length - 1
+    else return
+    event.preventDefault()
+    selectSection(sections[next].id)
+    document.getElementById('settings-tab-' + sections[next].id)?.focus()
+  }
+
   return (
     <section className="panel appearance-panel" aria-labelledby="appearance-heading">
       <div className="panel-heading">
         <div className="heading-icon"><SlidersHorizontal size={19} /></div>
         <div><h2 id="appearance-heading">Appearance</h2><p>Writing and paper settings</p></div>
       </div>
-      <div className="panel-scroll appearance-fields" tabIndex={0} role="region" aria-label="Appearance settings">
-        <details className="settings-section" open>
-          <summary>Handwriting &amp; ink</summary>
-          <div className="settings-body">
-            <HandwritingSettings draft={draft} onChange={onChange} />
-            <WritingSizeSettings draft={draft} onChange={onChange} />
-            <InkSettings ink={draft.ink} onChange={onChange} />
-          </div>
-        </details>
-        <details className="settings-section" open>
-          <summary>Paper &amp; layout</summary>
-          <div className="settings-body">
-            <p className="paper-size-label">{pageSize.name} portrait · {pageSize.widthMm} × {pageSize.heightMm} mm</p>
-            <PaperSettings draft={draft} onChange={onChange} pageSize={pageSize} />
-          </div>
-        </details>
+      <div className="settings-tabs" role="tablist" aria-label="Appearance sections">
+        {sections.map(({ id, label }, index) => (
+          <button
+            key={id}
+            id={'settings-tab-' + id}
+            role="tab"
+            aria-selected={section === id}
+            aria-controls={'settings-page-' + id}
+            tabIndex={section === id ? 0 : -1}
+            onClick={() => selectSection(id)}
+            onKeyDown={event => handleTabKeys(event, index)}
+          >{label}</button>
+        ))}
+      </div>
+      <div ref={settingsScroll} className="panel-scroll appearance-fields" tabIndex={0} role="region" aria-label="Appearance settings">
+        <div id="settings-page-handwriting" role="tabpanel" aria-labelledby="settings-tab-handwriting" hidden={section !== 'handwriting'} className="settings-page">
+          <HandwritingSettings draft={draft} onChange={onChange} />
+          <WritingSizeSettings draft={draft} onChange={onChange} />
+          <InkSettings ink={draft.ink} onChange={onChange} />
+        </div>
+        <div id="settings-page-paper" role="tabpanel" aria-labelledby="settings-tab-paper" hidden={section !== 'paper'} className="settings-page">
+          <p className="paper-size-label">{pageSize.name} portrait · {pageSize.widthMm} × {pageSize.heightMm} mm</p>
+          <PaperSettings draft={draft} onChange={onChange} pageSize={pageSize} adjustingPaper={adjustingPaper} onAdjustingPaper={onAdjustingPaper}
+            adjustingAlignment={adjustingAlignment} onAdjustingAlignment={onAdjustingAlignment} />
+        </div>
+        <div id="settings-page-position" role="tabpanel" aria-labelledby="settings-tab-position" hidden={section !== 'position'} className="settings-page">
+          <TextPositionSettings position={draft.position} margins={draft.margins} area={writingArea} onChange={onChange} pageSize={pageSize} pageAlignment={draft.pageAlignment} />
+        </div>
+        <div id="settings-page-layout" role="tabpanel" aria-labelledby="settings-tab-layout" hidden={section !== 'layout'} className="settings-page">
+          <LayoutSettings draft={draft} onChange={onChange} />
+        </div>
       </div>
     </section>
   )

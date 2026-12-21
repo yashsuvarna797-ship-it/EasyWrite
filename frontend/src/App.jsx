@@ -3,33 +3,64 @@ import Header from './components/Header'
 import SheetEditor from './components/SheetEditor'
 import SheetPreview from './components/SheetPreview'
 import AppearancePanel from './components/AppearancePanel'
-import WorkspaceTabs, { WorkspacePane } from './components/WorkspaceTabs'
+import WorkspaceTabs, { WorkspaceDrawers, WorkspacePane } from './components/WorkspaceTabs'
 import { styles } from './handwriting'
 import { buildSheets, createPage, exampleDraft, loadDraft, STORAGE_KEY } from './studio'
 import { getImageDimensions } from './paperUpload'
 import { defaultPageSize } from './pageSizes'
+import { clampPosition, getWritingArea } from './textPosition'
+import { hasIndexedDraft, prepareDraftStorage, readIndexedDraft } from './draftStorage'
 import './App.css'
 
 export default function App() {
-  const [draft, setDraft] = useState(loadDraft)
+  const [draft, setDraft] = useState(() => loadDraft())
+  const [storageState, setStorageState] = useState(() => hasIndexedDraft(STORAGE_KEY) ? 'loading' : 'ready')
   const [pageIndex, setPageIndex] = useState(0)
   const [continuation, setContinuation] = useState(0)
   const [saveStatus, setSaveStatus] = useState('Local draft')
   const [guideOpen, setGuideOpen] = useState(false)
-  const [activePanel, setActivePanel] = useState('content')
+  const [activePanel, setActivePanel] = useState('preview')
+  const [adjustingPaper, setAdjustingPaper] = useState(false)
+  const [adjustingAlignment, setAdjustingAlignment] = useState(false)
   const sheetRef = useRef(null)
   const guideRef = useRef(null)
 
   const style = styles.find(option => option.id === draft.style) || styles[0]
+  const { paper, customPaper, paperCrop, margins, alignment, pageAlignment } = draft
+  const writingArea = useMemo(
+    () => getWritingArea({ paper, customPaper, paperCrop }),
+    [paper, customPaper, paperCrop],
+  )
   const sheets = useMemo(
-    () => buildSheets(draft.pages, draft.title, style, draft.position, defaultPageSize),
-    [draft.pages, draft.title, style, draft.position],
+    () => buildSheets(draft.pages, draft.title, style, draft.position, defaultPageSize, {
+      area: writingArea, margins, alignment, pageAlignment,
+    }),
+    [draft.pages, draft.title, style, draft.position, writingArea, margins, alignment, pageAlignment],
   )
   const page = draft.pages[pageIndex]
-  const sheetIndex = Math.max(0, sheets.findIndex(
+  const matchingSheet = sheets.findIndex(
     sheet => sheet.pageId === page.id && sheet.continuation === continuation,
+  )
+  // A position change can reduce the number of continuation sheets.
+  const sheetIndex = matchingSheet >= 0 ? matchingSheet : Math.max(0, sheets.findIndex(
+    sheet => sheet.pageId === page.id,
   ))
   const sheet = sheets[sheetIndex]
+
+  useEffect(() => {
+    if (storageState !== 'loading') return
+    let cancelled = false
+    readIndexedDraft().then(saved => {
+      if (cancelled) return
+      setDraft(loadDraft(saved))
+      setStorageState('ready')
+    }).catch(() => {
+      if (cancelled) return
+      setSaveStatus('Could not restore the saved draft. Changes will not be saved.')
+      setStorageState('error')
+    })
+    return () => { cancelled = true }
+  }, [storageState])
 
   useEffect(() => {
     const image = draft.customPaper
@@ -40,9 +71,11 @@ export default function App() {
     let cancelled = false
     getImageDimensions(image.dataUrl).then(dimensions => {
       if (cancelled) return
-      setDraft(previous => previous.customPaper?.dataUrl === image.dataUrl
-        ? { ...previous, customPaper: { ...previous.customPaper, ...dimensions } }
-        : previous)
+      setDraft(previous => {
+        if (previous.customPaper?.dataUrl !== image.dataUrl) return previous
+        const next = { ...previous, customPaper: { ...previous.customPaper, ...dimensions } }
+        return { ...next, position: clampPosition(next.position, defaultPageSize, getWritingArea(next), next.margins, next.pageAlignment) }
+      })
     }).catch(() => {
       // The original upload can still be replaced from the paper settings.
     })
@@ -51,18 +84,26 @@ export default function App() {
   }, [draft.customPaper])
 
   useEffect(() => {
+    if (storageState !== 'ready') return
+    let cancelled = false
     // Wait briefly after typing before saving a potentially large paper image.
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
+        const saved = await prepareDraftStorage(draft)
+        if (cancelled) return
+        localStorage.setItem(STORAGE_KEY, saved)
         setSaveStatus('Saved locally')
       } catch {
+        if (cancelled) return
         setSaveStatus('Could not save locally. Your current session still works.')
       }
     }, 500)
 
-    return () => clearTimeout(timer)
-  }, [draft])
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [draft, storageState])
 
   useEffect(() => {
     if (guideOpen && !guideRef.current?.open) guideRef.current?.showModal()
@@ -70,8 +111,18 @@ export default function App() {
   }, [guideOpen])
 
   function updateDraft(changes) {
-    setDraft(previous => ({ ...previous, ...changes }))
-    setContinuation(0)
+    setDraft(previous => {
+      const next = { ...previous, ...changes }
+      return {
+        ...next,
+        position: clampPosition(next.position, defaultPageSize, getWritingArea(next), next.margins, next.pageAlignment),
+      }
+    })
+    if ((changes.paper && changes.paper !== 'custom') || changes.paperCrop?.mode === 'fit') {
+      setAdjustingPaper(false)
+    }
+    if (changes.paperAlignment?.enabled === false) setAdjustingAlignment(false)
+    if ('pages' in changes || 'title' in changes) setContinuation(0)
   }
 
   function selectPage(index) {
@@ -110,15 +161,18 @@ export default function App() {
     selectPage(0)
   }
 
+  if (storageState === 'loading') return <p role="status">Loading saved draft…</p>
+
   return (
     <>
       <Header onOpenGuide={() => setGuideOpen(true)} />
-      <main className="workspace">
+      <main className="workspace" data-drawer-open={activePanel !== 'preview'}>
         <div className="intro">
           <h1>Assignment studio</h1>
           <p>Write, style, and preview your assignment.</p>
         </div>
         <WorkspaceTabs active={activePanel} onChange={setActivePanel} />
+        <WorkspaceDrawers active={activePanel} onChange={setActivePanel} />
         <div className="studio-grid">
           <WorkspacePane name="content" active={activePanel === 'content'}>
             <SheetEditor
@@ -130,7 +184,16 @@ export default function App() {
             />
           </WorkspacePane>
           <WorkspacePane name="appearance" active={activePanel === 'appearance'}>
-            <AppearancePanel draft={draft} onChange={updateDraft} pageSize={defaultPageSize} />
+            <AppearancePanel
+              draft={draft}
+              onChange={updateDraft}
+              pageSize={defaultPageSize}
+              writingArea={writingArea}
+              adjustingPaper={adjustingPaper}
+              onAdjustingPaper={value => { setAdjustingPaper(value); if (value) setAdjustingAlignment(false) }}
+              adjustingAlignment={adjustingAlignment}
+              onAdjustingAlignment={value => { setAdjustingAlignment(value); if (value) setAdjustingPaper(false) }}
+            />
           </WorkspacePane>
           <WorkspacePane name="preview" active={activePanel === 'preview'}>
             <SheetPreview
@@ -140,6 +203,13 @@ export default function App() {
               index={sheetIndex}
               count={sheets.length}
               onChange={selectSheet}
+              onPositionChange={position => updateDraft({ position })}
+              onPaperCropChange={paperCrop => updateDraft({ paperCrop })}
+              adjustingPaper={adjustingPaper}
+              onAdjustingPaper={setAdjustingPaper}
+              adjustingAlignment={adjustingAlignment}
+              onAdjustingAlignment={setAdjustingAlignment}
+              onAlignmentChange={pageAlignment => updateDraft({ pageAlignment })}
               sheetRef={sheetRef}
               pageSize={defaultPageSize}
               pageActions={{ onAdd: addPage, onDelete: deletePage, canDelete: draft.pages.length > 1 }}

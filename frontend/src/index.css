@@ -34,3 +34,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   outline: 3px solid #a38add;
   outline-offset: 3px;
 }
+
+@media (max-width: 800px), (max-width: 1050px) and (pointer: coarse) {
+  html, body { height: auto; overflow: visible; }
+  body { min-width: 0; }
+  #root {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+}
