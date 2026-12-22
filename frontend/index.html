@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#f7f6fa" />
+    <script>
+      // Set the theme before the stylesheet loads to avoid a bright flash.
+      (function () {
+        var saved
+        try { saved = localStorage.getItem('easywrite-theme') } catch (error) { /* Storage may be unavailable. */ }
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.dataset.theme = saved === 'light' || saved === 'dark' ? saved : dark ? 'dark' : 'light'
+      })()
+    </script>
     <title>EasyWrite — Assignment Studio</title>
   </head>
   <body>

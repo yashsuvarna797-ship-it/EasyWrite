@@ -36,7 +36,8 @@ export function getTextGeometry(position, paperArea, margins = defaultMargins, a
   const baseInsetWidth = paperArea.width - Math.min(margins.left, paperArea.width * 0.2) - Math.min(margins.right, paperArea.width * 0.2)
   const baseHeight = paperArea.height - Math.min(margins.top, paperArea.height * 0.2) - Math.min(margins.bottom, paperArea.height * 0.2)
   const textScale = Math.min(position.fontSize / 20, baseInsetWidth / 100, baseHeight / 160)
-  const lineSpacing = Math.min(position.lineSpacing, baseHeight / 5)
+  const maxLineSpacing = baseHeight / 5
+  const lineSpacing = Math.min(position.lineSpacing, maxLineSpacing)
   const titleOffset = Math.min(97, baseHeight * 0.2)
   const titleScale = Math.min(2.05, baseInsetWidth / 100, titleOffset / 45)
   // Leave room for slanted strokes even when the user sets a margin to zero.
@@ -52,7 +53,7 @@ export function getTextGeometry(position, paperArea, margins = defaultMargins, a
   ))
 
   return {
-    area, rotation, right, bottom, textScale, lineSpacing, titleOffset, titleScale,
+    area, rotation, right, bottom, textScale, lineSpacing, maxLineSpacing, titleOffset, titleScale,
     limits: { left: { min: minLeft, max: maxLeft }, top: { min: minTop, max: maxTop } },
   }
 }

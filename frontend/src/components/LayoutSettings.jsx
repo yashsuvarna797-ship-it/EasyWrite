@@ -1,4 +1,8 @@
-export default function LayoutSettings({ draft, onChange }) {
+import LineSpacingControl from './LineSpacingControl'
+import { getTextGeometry } from '../textPosition'
+
+export default function LayoutSettings({ draft, onChange, area }) {
+  const { lineSpacing } = getTextGeometry(draft.position, area, draft.margins, draft.pageAlignment)
   return (
     <>
       <fieldset className="field">
@@ -14,14 +18,11 @@ export default function LayoutSettings({ draft, onChange }) {
           ))}
         </div>
       </fieldset>
-      <label className="range-field">
-        <span>Line spacing</span>
-        <output>{draft.position.lineSpacing}</output>
-        <input
-          type="range" min="20" max="55" step="1" value={draft.position.lineSpacing}
-          onChange={event => onChange({ position: { ...draft.position, lineSpacing: Number(event.target.value) } })}
-        />
-      </label>
+      <LineSpacingControl value={draft.position.lineSpacing}
+        onChange={value => onChange({ position: { ...draft.position, lineSpacing: value } })} />
+      {lineSpacing < draft.position.lineSpacing && (
+        <p className="setting-hint">The fitted paper limits spacing to approximately {lineSpacing.toFixed(2)} page units.</p>
+      )}
     </>
   )
 }

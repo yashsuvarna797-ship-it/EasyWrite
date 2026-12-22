@@ -6,8 +6,10 @@ import StrokeText from './StrokeText'
 import PaperSettings from './PaperSettings'
 import TextPositionSettings from './TextPositionSettings'
 import LayoutSettings from './LayoutSettings'
+import AnnotationSettings from './AnnotationSettings'
+import InkSwatches from './InkSwatches'
 
-function HandwritingSettings({ draft, onChange }) {
+function HandwritingSettings({ draft, onChange, cursiveStatus }) {
   return (
     <fieldset className="field">
       <legend>Handwriting style</legend>
@@ -15,18 +17,26 @@ function HandwritingSettings({ draft, onChange }) {
         {styles.map(style => (
           <button
             key={style.id}
-            className={`style-option ${draft.style === style.id ? 'selected' : ''}`}
+            className={`style-option ${style.id === 'cursive' ? 'cursive-option' : ''} ${draft.style === style.id ? 'selected' : ''}`}
+            disabled={style.id === 'cursive' && cursiveStatus !== 'ready'}
             aria-pressed={draft.style === style.id}
             onClick={() => onChange({ style: style.id })}
           >
             <span className="style-check">{draft.style === style.id && <Check size={12} />}</span>
-            <svg viewBox="0 0 132 35" aria-hidden="true">
-              <StrokeText text="Hello" style={style} x={4} y={1} scale={1.65} color="currentColor" />
-            </svg>
+            {style.id === 'cursive' ? (
+              <span className="cursive-sample">{cursiveStatus === 'ready'
+                ? 'The quick brown fox jumps over the lazy dog.'
+                : cursiveStatus === 'error' ? 'Font unavailable' : 'Loading cursive font…'}</span>
+            ) : (
+              <svg viewBox="0 0 132 35" aria-hidden="true">
+                <StrokeText text="Hello" style={style} x={4} y={1} scale={1.65} color="currentColor" />
+              </svg>
+            )}
             <span>{style.name}</span>
           </button>
         ))}
       </div>
+      {cursiveStatus === 'error' && <p className="setting-hint" role="status">The cursive font could not be loaded.</p>}
     </fieldset>
   )
 }
@@ -35,21 +45,7 @@ function InkSettings({ ink, onChange }) {
   return (
     <fieldset className="field">
       <legend>Ink color</legend>
-      <div className="ink-options">
-        {Object.entries(inks).map(([key, option]) => (
-          <button
-            key={key}
-            className={`ink-swatch ${ink === key ? 'active' : ''}`}
-            style={{ '--ink': option.color }}
-            aria-label={option.name}
-            title={option.name}
-            aria-pressed={ink === key}
-            onClick={() => onChange({ ink: key })}
-          >
-            {ink === key && <Check size={14} />}
-          </button>
-        ))}
-      </div>
+      <InkSwatches color={inks[ink].color} onSelect={key => onChange({ ink: key })} />
     </fieldset>
   )
 }
@@ -96,11 +92,12 @@ const sections = [
   { id: 'paper', label: 'Paper' },
   { id: 'position', label: 'Text Position' },
   { id: 'layout', label: 'Layout' },
+  { id: 'effects', label: 'Handwriting Effects' },
 ]
 
 export default function AppearancePanel({
   draft, onChange, pageSize, writingArea, adjustingPaper, onAdjustingPaper,
-  adjustingAlignment, onAdjustingAlignment,
+  adjustingAlignment, onAdjustingAlignment, annotations, cursiveStatus,
 }) {
   const [section, setSection] = useState('handwriting')
   const settingsScroll = useRef(null)
@@ -109,6 +106,8 @@ export default function AppearancePanel({
     setSection(id)
     if (settingsScroll.current) settingsScroll.current.scrollTop = 0
     if (id !== 'paper') { onAdjustingPaper(false); onAdjustingAlignment(false) }
+    annotations.setEditing(id === 'effects')
+    if (id === 'effects') { onAdjustingPaper(false); onAdjustingAlignment(false) }
   }
 
   function handleTabKeys(event, index) {
@@ -145,7 +144,7 @@ export default function AppearancePanel({
       </div>
       <div ref={settingsScroll} className="panel-scroll appearance-fields" tabIndex={0} role="region" aria-label="Appearance settings">
         <div id="settings-page-handwriting" role="tabpanel" aria-labelledby="settings-tab-handwriting" hidden={section !== 'handwriting'} className="settings-page">
-          <HandwritingSettings draft={draft} onChange={onChange} />
+          <HandwritingSettings draft={draft} onChange={onChange} cursiveStatus={cursiveStatus} />
           <WritingSizeSettings draft={draft} onChange={onChange} />
           <InkSettings ink={draft.ink} onChange={onChange} />
         </div>
@@ -158,7 +157,10 @@ export default function AppearancePanel({
           <TextPositionSettings position={draft.position} margins={draft.margins} area={writingArea} onChange={onChange} pageSize={pageSize} pageAlignment={draft.pageAlignment} />
         </div>
         <div id="settings-page-layout" role="tabpanel" aria-labelledby="settings-tab-layout" hidden={section !== 'layout'} className="settings-page">
-          <LayoutSettings draft={draft} onChange={onChange} />
+          <LayoutSettings draft={draft} onChange={onChange} area={writingArea} />
+        </div>
+        <div id="settings-page-effects" role="tabpanel" aria-labelledby="settings-tab-effects" hidden={section !== 'effects'} className="settings-page">
+          <AnnotationSettings annotations={annotations} />
         </div>
       </div>
     </section>

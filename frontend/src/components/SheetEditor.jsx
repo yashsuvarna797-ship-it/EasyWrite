@@ -44,6 +44,11 @@ export default function SheetEditor({ draft, pageIndex, onChange, onReset, saveS
             placeholder="Assignment title (optional)"
             onChange={event => onChange({ title: event.target.value })}
           />
+          <label className="title-bold-toggle">
+            <input type="checkbox" checked={draft.titleBold}
+              onChange={event => onChange({ titleBold: event.target.checked })} />
+            Bold title
+          </label>
         </div>
 
         <div className="field content-field">

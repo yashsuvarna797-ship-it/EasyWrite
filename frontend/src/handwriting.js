@@ -1,3 +1,5 @@
+import { measureCursive } from './cursiveFont.js'
+
 // Each glyph contains its advance width and an SVG path.
 // The paths use a 20-unit writing grid with a baseline near y = 16.
 const glyphs = {
@@ -74,6 +76,7 @@ export const styles = [
   { id: 'natural', name: 'Natural', slant: -5, weight: 1.35, spacing: 1.05 },
   { id: 'neat', name: 'Neat print', slant: 1, weight: 1.25, spacing: 1.12 },
   { id: 'flowing', name: 'Flowing', slant: -12, weight: 1.4, spacing: 0.97 },
+  { id: 'cursive', name: 'Cursive', weight: 1.35, spacing: 1 },
 ]
 
 export function letters(text, style, x, y, scale = 1) {
@@ -113,6 +116,10 @@ export function letters(text, style, x, y, scale = 1) {
 }
 
 export function measure(text, style, scale) {
+  if (style.id === 'cursive') {
+    const width = measureCursive(text, scale)
+    if (width !== null) return width
+  }
   return Array.from(text).reduce((width, char) => {
     const glyph = glyphs[char] || glyphs[char.toLowerCase()]
     const advance = char === ' ' ? 6 : (glyph?.[0] || 11) + 1.4

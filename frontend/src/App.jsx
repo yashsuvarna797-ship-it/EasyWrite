@@ -10,9 +10,15 @@ import { getImageDimensions } from './paperUpload'
 import { defaultPageSize } from './pageSizes'
 import { clampPosition, getWritingArea } from './textPosition'
 import { hasIndexedDraft, prepareDraftStorage, readIndexedDraft } from './draftStorage'
+import { annotationPageKey } from './annotations'
+import { useAnnotations } from './useAnnotations'
+import { useTheme } from './useTheme'
+import { useCursiveFont } from './useCursiveFont'
 import './App.css'
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme()
+  const cursiveStatus = useCursiveFont()
   const [draft, setDraft] = useState(() => loadDraft())
   const [storageState, setStorageState] = useState(() => hasIndexedDraft(STORAGE_KEY) ? 'loading' : 'ready')
   const [pageIndex, setPageIndex] = useState(0)
@@ -25,7 +31,8 @@ export default function App() {
   const sheetRef = useRef(null)
   const guideRef = useRef(null)
 
-  const style = styles.find(option => option.id === draft.style) || styles[0]
+  const style = (draft.style === 'cursive' && cursiveStatus !== 'ready')
+    ? styles[0] : styles.find(option => option.id === draft.style) || styles[0]
   const { paper, customPaper, paperCrop, margins, alignment, pageAlignment } = draft
   const writingArea = useMemo(
     () => getWritingArea({ paper, customPaper, paperCrop }),
@@ -46,6 +53,7 @@ export default function App() {
     sheet => sheet.pageId === page.id,
   ))
   const sheet = sheets[sheetIndex]
+  const annotations = useAnnotations(annotationPageKey(sheet.pageId, sheet.continuation), draft.annotations, setDraft, draft.annotationColor)
 
   useEffect(() => {
     if (storageState !== 'loading') return
@@ -147,10 +155,16 @@ export default function App() {
     if (draft.pages.length === 1) return
     if (!window.confirm(`Delete editable page ${pageIndex + 1} and all of its continuation sheets?`)) return
 
-    setDraft(previous => ({
-      ...previous,
-      pages: previous.pages.filter(page => page.id !== previous.pages[pageIndex].id),
-    }))
+    setDraft(previous => {
+      const removedId = previous.pages[pageIndex].id
+      return {
+        ...previous,
+        pages: previous.pages.filter(page => page.id !== removedId),
+        annotations: Object.fromEntries(Object.entries(previous.annotations).filter(([key]) => {
+          try { return JSON.parse(key)[0] !== removedId } catch { return false }
+        })),
+      }
+    })
     setPageIndex(Math.max(0, pageIndex - 1))
     setContinuation(0)
   }
@@ -158,14 +172,16 @@ export default function App() {
   function resetExample() {
     if (!window.confirm('Replace the current draft with the example?')) return
     setDraft(exampleDraft)
+    annotations.clear()
     selectPage(0)
   }
 
   if (storageState === 'loading') return <p role="status">Loading saved draft…</p>
+  if (draft.style === 'cursive' && cursiveStatus === 'loading') return <p role="status">Loading cursive font…</p>
 
   return (
     <>
-      <Header onOpenGuide={() => setGuideOpen(true)} />
+      <Header onOpenGuide={() => setGuideOpen(true)} theme={theme} onToggleTheme={toggleTheme} />
       <main className="workspace" data-drawer-open={activePanel !== 'preview'}>
         <div className="intro">
           <h1>Assignment studio</h1>
@@ -193,6 +209,8 @@ export default function App() {
               onAdjustingPaper={value => { setAdjustingPaper(value); if (value) setAdjustingAlignment(false) }}
               adjustingAlignment={adjustingAlignment}
               onAdjustingAlignment={value => { setAdjustingAlignment(value); if (value) setAdjustingPaper(false) }}
+              annotations={annotations}
+              cursiveStatus={cursiveStatus}
             />
           </WorkspacePane>
           <WorkspacePane name="preview" active={activePanel === 'preview'}>
@@ -210,6 +228,8 @@ export default function App() {
               adjustingAlignment={adjustingAlignment}
               onAdjustingAlignment={setAdjustingAlignment}
               onAlignmentChange={pageAlignment => updateDraft({ pageAlignment })}
+              annotations={annotations}
+              cursiveStatus={cursiveStatus}
               sheetRef={sheetRef}
               pageSize={defaultPageSize}
               pageActions={{ onAdd: addPage, onDelete: deletePage, canDelete: draft.pages.length > 1 }}

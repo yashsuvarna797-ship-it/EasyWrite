@@ -3,6 +3,7 @@ import StrokeText from './StrokeText'
 import CustomPaperImage from './CustomPaperImage'
 import { getLineX } from '../textPosition'
 import { rotationTransform } from '../pageAlignment'
+import AnnotationGraphic from './AnnotationGraphic'
 
 function BuiltInPaper({ ruled, lineSpacing, top, pageSize }) {
   // The lines are anchored to the first writing baseline.
@@ -43,7 +44,7 @@ function BuiltInPaper({ ruled, lineSpacing, top, pageSize }) {
 }
 
 export default function PaperSheet({
-  sheetRef, draft, sheet, style, ink, sheetNumber, sheetCount, pageSize = defaultPageSize,
+  sheetRef, draft, sheet, style, ink, sheetNumber, sheetCount, annotations = [], pageSize = defaultPageSize,
 }) {
   const { position } = draft
   const { titleLayout, firstBaseline, textScale } = sheet
@@ -86,7 +87,7 @@ export default function PaperSheet({
           y={firstBaseline - (titleLayout.lines.length - 1) * lineSpacing - titleOffset + index * lineSpacing}
           scale={titleLayout.scale}
           color={ink}
-          weight={1.55}
+          weight={style.weight * (draft.titleBold ? 1.35 : 1)}
           thickness={draft.inkThickness}
         />
       ))}
@@ -121,6 +122,10 @@ export default function PaperSheet({
         color={ink}
         thickness={draft.inkThickness}
       />
+      </g>
+      {/* Annotations use page coordinates and never inherit the ink rotation. */}
+      <g aria-label="Annotations">
+        {annotations.map(item => <AnnotationGraphic key={item.id} item={item} />)}
       </g>
     </svg>
   )

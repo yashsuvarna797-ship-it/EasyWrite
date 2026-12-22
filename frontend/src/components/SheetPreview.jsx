@@ -7,11 +7,14 @@ import PageControls from './PageControls'
 import TextPositionOverlay from './TextPositionOverlay'
 import PaperAdjustmentOverlay from './PaperAdjustmentOverlay'
 import PageRotationOverlay from './PageRotationOverlay'
+import AnnotationOverlay from './AnnotationOverlay'
+import { loadCursiveFont } from '../cursiveFont'
 
 export default function SheetPreview({
   draft, sheet, style, index, count, onChange, onPositionChange, sheetRef, pageSize, pageActions,
   adjustingPaper, onAdjustingPaper, onPaperCropChange,
   adjustingAlignment, onAdjustingAlignment, onAlignmentChange,
+  annotations, cursiveStatus,
 }) {
   const [downloadStatus, setDownloadStatus] = useState(null)
   const [downloading, setDownloading] = useState(false)
@@ -27,6 +30,8 @@ export default function SheetPreview({
     setDownloading(true)
     setDownloadStatus(null)
     try {
+      // The preview uses shaped font images, so never export before loading it.
+      if (draft.style === 'cursive') await loadCursiveFont()
       await downloadPaper(sheetRef.current, draft.title, index + 1, pageSize)
       setDownloadStatus({ index, message: 'PNG downloaded.' })
     } catch {
@@ -48,7 +53,12 @@ export default function SheetPreview({
 
       <div className="preview-controls">
         <PageControls current={index} count={count} onChange={onChange} {...pageActions} />
-        {adjustingAlignment ? (
+        {annotations.editing ? (
+          <div className="paper-adjust-hint">
+            <span>Select or drag an annotation to edit it.</span>
+            <button className="text-button" onClick={() => annotations.setEditing(false)}>Done</button>
+          </div>
+        ) : adjustingAlignment ? (
           <div className="paper-adjust-hint">
             <span>Drag the rotation handle to tilt the handwriting.</span>
             <button className="text-button" onClick={() => onAdjustingAlignment(false)}>Done</button>
@@ -79,9 +89,12 @@ export default function SheetPreview({
               ink={inks[draft.ink].color}
               sheetNumber={index + 1}
               sheetCount={count}
+              annotations={annotations.items}
               pageSize={pageSize}
             />
-            {adjustingAlignment ? (
+            {annotations.editing ? (
+              <AnnotationOverlay annotations={annotations} pageSize={pageSize} />
+            ) : adjustingAlignment ? (
               <PageRotationOverlay frame={sheet.geometry.rotation} pageSize={pageSize}
                 onChange={angle => onAlignmentChange({ enabled: true, angle })} />
             ) : adjustingPaper && draft.paper === 'custom' && draft.paperCrop.mode === 'crop' ? (
@@ -105,7 +118,10 @@ export default function SheetPreview({
 
       <div className="panel-footer preview-footer">
         <span className="export-status" role="status">{downloadStatus?.index === index ? downloadStatus.message : ''}</span>
-        <button className="download-button" disabled={downloading} onClick={handleDownload}>
+        {draft.style === 'cursive' && cursiveStatus === 'error' && (
+          <span role="alert">Select another handwriting style to export.</span>
+        )}
+        <button className="download-button" disabled={downloading || (draft.style === 'cursive' && cursiveStatus !== 'ready')} onClick={handleDownload}>
           <Download size={17} /> {downloading ? 'Preparing…' : 'Download PNG'}
         </button>
       </div>

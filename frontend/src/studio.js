@@ -3,14 +3,12 @@ import { styles, wrapText } from './handwriting.js'
 import { defaultPageSize } from './pageSizes.js'
 import { clampPosition, defaultMargins, getTextGeometry, getWritingArea } from './textPosition.js'
 import { defaultPageAlignment, normalizeAngle } from './pageAlignment.js'
+import { loadAnnotations } from './annotations.js'
+import { inks } from './inkColors.js'
+import { normalizeLineSpacing } from './lineSpacing.js'
+export { inks } from './inkColors.js'
 
 export const STORAGE_KEY = 'easywrite-studio-v1'
-
-export const inks = {
-  blue: { name: 'Blue ink', color: '#263f79' },
-  black: { name: 'Black ink', color: '#30323a' },
-  violet: { name: 'Violet ink', color: '#55417e' },
-}
 
 // Positions are measured in the same units as the SVG paper.
 export const defaultPosition = {
@@ -33,6 +31,7 @@ export const defaultPaperCrop = {
 
 export const exampleDraft = {
   title: 'The Water Cycle',
+  titleBold: false,
   pages: [{
     id: 'example',
     body: 'The water cycle is the continuous movement of water on, above, and below the surface of the Earth. It is powered by energy from the sun and the force of gravity.\n\nThe main stages of the water cycle are evaporation, condensation, and precipitation. Water evaporates from oceans and rivers, rises into the atmosphere, and cools to form clouds.\n\nWhen the clouds become heavy, water falls back to Earth as rain or snow.',
@@ -45,6 +44,8 @@ export const exampleDraft = {
   margins: { ...defaultMargins },
   alignment: 'left',
   pageAlignment: { ...defaultPageAlignment },
+  annotations: {},
+  annotationColor: inks.blue.color,
   customPaper: null,
   paperCrop: { ...defaultPaperCrop },
 }
@@ -78,6 +79,7 @@ export function loadDraft(savedDraft) {
 
     const draft = {
       title: saved.title,
+      titleBold: saved.titleBold === true,
       pages: pages.length ? pages : [createPage()],
       style: styles.some(style => style.id === saved.style) ? saved.style : 'natural',
       paper,
@@ -85,11 +87,16 @@ export function loadDraft(savedDraft) {
       inkThickness: Number.isFinite(saved.inkThickness)
         ? Math.min(130, Math.max(70, saved.inkThickness))
         : defaultInkThickness,
-      position: { ...defaultPosition, ...saved.position },
+      position: {
+        ...defaultPosition, ...saved.position,
+        lineSpacing: normalizeLineSpacing(saved.position?.lineSpacing) ?? defaultPosition.lineSpacing,
+      },
       margins: Object.fromEntries(Object.entries(defaultMargins).map(([side, fallback]) => [
         side, Number.isFinite(saved.margins?.[side]) ? Math.max(0, Math.min(120, saved.margins[side])) : fallback,
       ])),
       alignment: ['left', 'center', 'right'].includes(saved.alignment) ? saved.alignment : 'left',
+      annotations: loadAnnotations(saved.annotations),
+      annotationColor: /^#[0-9a-f]{6}$/i.test(saved.annotationColor) ? saved.annotationColor.toLowerCase() : inks.blue.color,
       pageAlignment: {
         enabled: saved.pageAlignment?.enabled === true,
         angle: normalizeAngle(Number(saved.pageAlignment?.angle)),
@@ -138,10 +145,11 @@ export function buildSheets(pages, title, style, position, pageSize = defaultPag
   const geometry = getTextGeometry(position, area, options.margins, options.pageAlignment)
   const { right, bottom, textScale, lineSpacing, titleScale } = geometry
   const titleLayout = getTitleLayout(title, style, right - position.left, titleScale)
-  // Without a heading, reclaim one line of the built-in heading space.
+  // Keep the first body baseline anchored when only line spacing changes.
+  // The default gap preserves the original title-free page position.
   const firstBaseline = titleLayout.lines.length
     ? position.top + (titleLayout.lines.length - 1) * lineSpacing
-    : position.top - lineSpacing
+    : position.top - Math.min(defaultPosition.lineSpacing, geometry.maxLineSpacing)
   const textWidth = Math.max(1, right - position.left)
   const capacity = Math.max(1, Math.floor((bottom - firstBaseline) / lineSpacing) + 1)
   const sheets = []
